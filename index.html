@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Governance Strategy | ASTRAL NEXUS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;900&family=Share+Tech+Mono&family=Zen+Kaku+Gothic+New:wght@300;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --void-dark: #030008;
+            --starlight: #e0f2fe;
+            --nebula-p: #d946ef; /* Magenta */
+            --nebula-c: #06b6d4; /* Cyan */
+            --nebula-g: #fbbf24; /* Gold */
+            --glass: rgba(15, 23, 42, 0.7);
+            --border: rgba(255, 255, 255, 0.15);
+            
+            --f-title: 'Cinzel', serif;
+            --f-tech: 'Share Tech Mono', monospace;
+            --f-body: 'Zen Kaku Gothic New', sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; cursor: none; }
+
+        body {
+            background-color: var(--void-dark);
+            color: var(--starlight);
+            font-family: var(--f-body);
+            width: 100vw; height: 100vh;
+            overflow: hidden;
+            perspective: 1000px;
+        }
+
+        /* --- CURSOR --- */
+        #cursor { position: fixed; top: 0; left: 0; z-index: 9999; pointer-events: none; mix-blend-mode: difference; }
+        .cursor-dot { width: 8px; height: 8px; background: white; border-radius: 50%; position: absolute; transform: translate(-50%, -50%); box-shadow: 0 0 10px white; transition: width 0.2s, height 0.2s; }
+        .cursor-ring { width: 50px; height: 50px; border: 1px solid var(--nebula-c); border-radius: 50%; position: absolute; transform: translate(-50%, -50%); transition: all 0.1s ease-out; opacity: 0.7; }
+        .cursor-lines { width: 100px; height: 100px; position: absolute; transform: translate(-50%, -50%); animation: spin-slow 10s linear infinite; opacity: 0.3; }
+        .cursor-lines::before, .cursor-lines::after { content: ''; position: absolute; top: 50%; left: 0; width: 100%; height: 1px; background: var(--nebula-p); }
+        .cursor-lines::after { transform: rotate(90deg); }
+        body.hovering .cursor-ring { width: 80px; height: 80px; border-color: var(--nebula-p); border-width: 2px; }
+        body.charging .cursor-dot { transform: translate(-50%, -50%) scale(0.5); }
+        body.charging .cursor-ring { width: 20px; height: 20px; border-width: 5px; background: white; }
+
+        /* --- BACKGROUND --- */
+        #star-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; }
+        .vignette { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; background: radial-gradient(circle at center, transparent 0%, #000 90%); pointer-events: none; }
+
+        /* --- HUD --- */
+        .hud-layer { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; padding: 40px; display: flex; flex-direction: column; justify-content: space-between; }
+        .hud-top { display: flex; justify-content: space-between; align-items: flex-start; }
+        .hud-btm { display: flex; justify-content: space-between; align-items: flex-end; }
+        .sys-text { font-family: var(--f-tech); color: var(--nebula-c); font-size: 0.8rem; letter-spacing: 2px; text-shadow: 0 0 5px var(--nebula-c); }
+        .sys-title { font-family: var(--f-title); font-size: 1.5rem; color: white; border-left: 3px solid var(--nebula-p); padding-left: 15px; }
+        .geo-circle { width: 100px; height: 100px; border: 1px dashed rgba(255,255,255,0.2); border-radius: 50%; display: flex; justify-content: center; align-items: center; animation: spin-slow 20s linear infinite; }
+        .geo-inner { width: 70%; height: 70%; border: 1px solid var(--nebula-c); transform: rotate(45deg); }
+
+        /* --- STAGE --- */
+        .stage-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 5; display: flex; justify-content: center; align-items: center; transform-style: preserve-3d; }
+        .monolith-wrapper { position: relative; width: 85vw; height: 75vh; max-width: 1400px; transform-style: preserve-3d; transition: transform 0.1s ease-out; }
+
+        .slide-card {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--glass); border: 1px solid var(--border); backdrop-filter: blur(20px);
+            box-shadow: 0 0 50px rgba(0,0,0,0.8), inset 0 0 100px rgba(6, 182, 212, 0.05);
+            display: grid; grid-template-columns: 80px 1fr 320px; grid-template-rows: 80px 1fr 60px;
+            overflow: hidden; opacity: 0; transform: translateZ(1000px) rotateX(20deg);
+            pointer-events: none; transition: opacity 0.5s, transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        .layer-depth { transform: translateZ(30px); }
+        .layer-depth-2 { transform: translateZ(60px); }
+        .slide-card.active { opacity: 1; pointer-events: all; transform: translateZ(0) rotateX(0deg); z-index: 10; }
+        .slide-card.warp-out { animation: hyper-jump-out 0.6s forwards ease-in; }
+        .slide-card.warp-in { animation: hyper-jump-in 1s forwards cubic-bezier(0.16, 1, 0.3, 1); }
+
+        @keyframes hyper-jump-out { 0% { transform: translateZ(0) scale(1); opacity: 1; filter: brightness(1); } 50% { filter: brightness(5) blur(5px); } 100% { transform: translateZ(-5000px) scale(0); opacity: 0; filter: brightness(0); } }
+        @keyframes hyper-jump-in { 0% { transform: translateZ(2000px) scale(2); opacity: 0; filter: blur(20px); } 100% { transform: translateZ(0) scale(1); opacity: 1; filter: blur(0); } }
+
+        /* --- CONTENT --- */
+        .slide-header { grid-column: 2; grid-row: 1; display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+        .slide-sidebar { grid-column: 3; grid-row: 1 / -1; border-left: 1px solid var(--border); background: rgba(0,0,0,0.2); padding: 30px; display: flex; flex-direction: column; }
+        .slide-body { grid-column: 2; grid-row: 2; padding: 40px; position: relative; overflow-y: auto; }
+        .slide-decor { grid-column: 1; grid-row: 1 / -1; border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding-top: 30px; color: var(--border); font-family: var(--f-tech); writing-mode: vertical-rl; letter-spacing: 5px; }
+
+        h1 { font-family: var(--f-title); font-size: 3rem; color: white; text-shadow: 0 0 20px rgba(255,255,255,0.5); line-height: 1.1; margin-bottom: 20px; }
+        h2 { font-family: var(--f-tech); color: var(--nebula-p); font-size: 1.1rem; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 2px; display:flex; align-items:center; gap:10px; }
+        h3 { font-size: 1.2rem; color: var(--starlight); margin-top: 20px; margin-bottom: 10px; border-left: 3px solid var(--nebula-c); padding-left: 10px; }
+        p { font-size: 1rem; line-height: 1.8; color: #cbd5e1; margin-bottom: 20px; }
+        ul { list-style: none; margin-bottom: 20px; }
+        li { margin-bottom: 10px; padding-left: 20px; position: relative; line-height: 1.6; }
+        li::before { content: '>'; position: absolute; left: 0; color: var(--nebula-c); }
+        .highlight { color: var(--nebula-c); font-weight: bold; }
+        .warning { color: var(--nebula-g); font-weight: bold; }
+        .scramble { display: inline-block; font-family: monospace; color: var(--nebula-p); }
+
+        .box-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
+        .info-box { border: 1px solid var(--border); padding: 20px; background: rgba(255,255,255,0.02); transition: all 0.3s; }
+        .info-box:hover { border-color: var(--nebula-c); background: rgba(6, 182, 212, 0.1); transform: translateZ(10px); }
+        .box-title { font-family: var(--f-tech); color: var(--nebula-c); margin-bottom: 10px; font-size: 0.9rem; }
+
+        /* --- CONTROLS --- */
+        .control-helm { position: fixed; bottom: -50px; left: 50%; transform: translateX(-50%); width: 300px; height: 300px; z-index: 100; pointer-events: none; }
+        .helm-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80px; height: 80px; background: rgba(0,0,0,0.8); border: 2px solid var(--nebula-c); border-radius: 50%; display: flex; justify-content: center; align-items: center; pointer-events: all; cursor: none; box-shadow: 0 0 30px rgba(6, 182, 212, 0.3); transition: all 0.3s; }
+        .helm-text { font-family: var(--f-tech); font-size: 0.7rem; color: var(--nebula-c); text-align: center; }
+        .helm-ring { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 1px dashed rgba(255,255,255,0.1); border-radius: 50%; animation: spin-slow 30s linear infinite; }
+        .helm-center:hover { width: 100px; height: 100px; box-shadow: 0 0 50px var(--nebula-c); border-color: white; }
+        .helm-center:active, body.space-charging .helm-center { transform: translate(-50%, -50%) scale(0.9); background: var(--nebula-c); }
+        .charge-bar { position: fixed; bottom: 0; left: 0; width: 100%; height: 5px; background: linear-gradient(90deg, var(--nebula-p), var(--nebula-c), var(--nebula-g)); transform: scaleX(0); transform-origin: center; transition: transform 0.1s linear; z-index: 200; }
+
+        /* --- INTRO --- */
+        #intro-layer { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: black; z-index: 99999; display: flex; justify-content: center; align-items: center; flex-direction: column; transition: opacity 1s; }
+        .intro-loader { width: 200px; height: 2px; background: #333; margin-top: 20px; position: relative; overflow: hidden; }
+        .intro-fill { position: absolute; top:0; left:0; height:100%; width:100%; background: white; animation: load-bar 2s ease-in-out forwards; }
+        
+        @keyframes load-bar { 0% { transform: translateX(-100%); } 100% { transform: translateX(0); } }
+        @keyframes spin-slow { 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+    <!-- INTRO -->
+    <div id="intro-layer">
+        <div class="sys-title" style="font-size: 3rem; border: none;">ASTRAL NEXUS</div>
+        <div class="sys-text" style="margin-top: 10px;">INITIALIZING STRATEGIC LINK...</div>
+        <div class="intro-loader"><div class="intro-fill"></div></div>
+    </div>
+
+    <!-- CURSOR & BG -->
+    <div id="cursor"><div class="cursor-dot"></div><div class="cursor-ring"></div><div class="cursor-lines"></div></div>
+    <canvas id="star-canvas"></canvas>
+    <div class="vignette"></div>
+
+    <!-- HUD -->
+    <div class="hud-layer">
+        <div class="hud-top">
+            <div class="geo-circle"><div class="geo-inner"></div></div>
+            <div style="text-align: right;">
+                <div class="sys-title">STRATEGY REPORT</div>
+                <div class="sys-text">TARGET: DeNA // GOVERNANCE</div>
+            </div>
+        </div>
+        <div class="hud-btm">
+            <div class="sys-text">STATUS: CLASSIFIED<br>MODE: BRIEFING</div>
+            <div class="sys-text" style="text-align: right;">HOLD [SPACE] TO WARP<br>NEXT SLIDE</div>
+        </div>
+    </div>
+
+    <!-- CONTROLS -->
+    <div class="charge-bar" id="charge-bar"></div>
+    <div class="control-helm">
+        <div class="helm-ring"></div>
+        <div class="helm-center" id="warp-btn"><div class="helm-text">ENGAGE<br>WARP</div></div>
+    </div>
+
+    <!-- STAGE -->
+    <div class="stage-container" id="stage">
+        <div class="monolith-wrapper" id="monolith">
+            
+            <!-- SLIDE 0: TITLE -->
+            <div class="slide-card active" data-id="0">
+                <div class="slide-decor">00 // START</div>
+                <div class="slide-header"><div class="sys-text" style="margin-left:20px; color:var(--nebula-c);">DOC_TYPE: COMPREHENSIVE_SURVEY</div></div>
+                <div class="slide-body">
+                    <h2 class="layer-depth">Strategic Report</h2>
+                    <h1 class="scramble layer-depth-2">GENERATIVE AI &<br>DATA GOVERNANCE</h1>
+                    <p class="layer-depth">
+                        全社戦略・組織構造・技術統制に基づく<br>生成AIおよびデータガバナンス構築に関する包括的調査
+                    </p>
+                    <div class="box-grid layer-depth-2" style="width:80%;">
+                        <div class="info-box">
+                            <div class="box-title">TARGET</div>
+                            <div>DeNA Group</div>
+                        </div>
+                        <div class="info-box">
+                            <div class="box-title">SCOPE</div>
+                            <div>Strategy / Org / Tech</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-sidebar">
+                    <div class="sys-text" style="color:white; margin-bottom:20px;">>> REFERENCES</div>
+                    <div class="sys-text" style="opacity:0.7; line-height:2;">
+                        LY Corp<br>CyberAgent<br>SoftBank<br>Recruit<br>Mercari
+                    </div>
+                </div>
+            </div>
+
+            <!-- SLIDE 1: INTRO -->
+            <div class="slide-card" data-id="1">
+                <div class="slide-decor">01 // INTRO</div>
+                <div class="slide-header"><div class="sys-text" style="margin-left:20px; color:var(--nebula-p);">CONTEXT: PARADIGM SHIFT</div></div>
+                <div class="slide-body">
+                    <h2 class="layer-depth">Objective</h2>
+                    <h1 class="scramble layer-depth-2">OFFENSE & DEFENSE</h1>
+                    <p class="layer-depth">
+                        生成AIは「実験(PoC)」から「実用」へ。<br>
+                        攻めと守りはトレードオフではなく、相互に強化し合う<span class="highlight">「フライホイール（弾み車）」</span>である。
+                    </p>
+                    <div class="box-grid layer-depth-2">
+                        <div class="info-box" style="border-color:var(--nebula-p);">
+                            <div class="box-title" style="color:var(--nebula-p);">⚔️ OFFENSE (Value)</div>
+                            <ul>
+                                <li>圧倒的効率化</li>
+                                <li>新規体験創出</li>
+                                <li>開発生産性向上</li>
+                            </ul>
+                        </div>
+                        <div class="info-box" style="border-color:var(--nebula-c);">
+                            <div class="box-title" style="color:var(--nebula-c);">🛡️ DEFENSE (Risk)</div>
+                            <ul>
+                                <li>法的適合性 / 知財</li>
+                                <li>AI倫理 / 公平性</li>
+                                <li>ブランド保護</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-sidebar">
+                    <div class="sys-text" style="color:white; margin-bottom:20px;">>> KEY CONCEPT</div>
+                    <div class="geo-circle" style="width:60px; height:60px; border-color:var(--nebula-p);"></div>
+                    <div class="sys-text" style="margin-top:10px; text-align:center;">INTER<br>DEPENDENCY</div>
+                </div>
+            </div>
+
+            <!-- SLIDE 2: REGULATION -->
+            <div class="slide-card" data-id="2">
+                <div class="slide-decor">02 // RULES</div>
+                <div class="slide-header"><div class="sys-text" style="margin-left:20px;">ENVIRONMENT: JAPAN</div></div>
+                <div class="slide-body">
+                    <h2 class="layer-depth">Regulatory Landscape</h2>
+                    <h1 class="scramble layer-depth-2">AGILE GOVERNANCE</h1>
+                    <p class="layer-depth">
+                        日本は「ソフトロー（ガイドライン）」中心のアジャイルモデルを採用。<br>
+                        ルールは固定せず、<span class="highlight">Living Document（生きた文書）</span>として更新し続ける必要がある。
+                    </p>
+                    <div class="layer-depth-2">
+                        <h3>Strategic Phases</h3>
+                        <div style="display:flex; gap:10px; margin-top:10px;">
+                            <div class="info-box" style="flex:1; opacity:0.5;">
+                                <div class="box-title">PHASE 1</div>
+                                防御・禁止<br>(2023 上期)
+                            </div>
+                            <div class="info-box" style="flex:1; opacity:0.7;">
+                                <div class="box-title">PHASE 2</div>
+                                実証・啓蒙<br>(2024 上期)
+                            </div>
+                            <div class="info-box" style="flex:1; border-color:var(--nebula-g);">
+                                <div class="box-title" style="color:var(--nebula-g);">PHASE 3</div>
+                                事業実装<br>(NOW)
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-sidebar">
+                    <div class="sys-text" style="color:white; margin-bottom:20px;">>> STATUS</div>
+                    <div class="sys-text" style="color:var(--nebula-g);">CURRENT:<br>PHASE 3<br>IMPLEMENTATION</div>
+                </div>
+            </div>
+
+            <!-- SLIDE 3: CASE STUDY LY -->
+            <div class="slide-card" data-id="3">
+                <div class="slide-decor">03 // CASE</div>
+                <div class="slide-header"><div class="sys-text" style="margin-left:20px; color:var(--nebula-c);">CASE: LINE YAHOO</div></div>
+                <div class="slide-body">
+                    <h2 class="layer-depth">Organizational Structure</h2>
+                    <h1 class="scramble layer-depth-2">3 LINES OF DEFENSE</h1>
+                    <p class="layer-depth">
+                        「開発現場」「専門組織」「外部監査」の3層構造でリスクを管理。<br>
+                        案件をHigh/Mid/Lowに分類する<span class="highlight">リスクベース・アプローチ</span>を徹底。
+                    </p>
+                    <div class="layer-depth-2" style="display:grid; gap:10px;">
+                        <div class="info-box" style="padding:10px;">
+                            <span class="box-title">1st Line:</span> 事業部門 (リスクオーナー)
+                        </div>
+                        <div class="info-box" style="padding:10px; border-color:var(--nebula-c);">
+                            <span class="box-title" style="color:var(--nebula-c);">2nd Line:</span> AI倫理ガバナンス / 法務 (監視・支援)
+                        </div>
+                        <div class="info-box" style="padding:10px;">
+                            <span class="box-title">3rd Line:</span> 内部監査 / 有識者会議 (客観的保証)
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-sidebar">
+                    <div class="sys-text" style="color:white; margin-bottom:20px;">>> MODEL</div>
+                    <div class="sys-text">HIERARCHICAL<br>& ROBUST</div>
+                </div>
+            </div>
+
+            <!-- SLIDE 4: CASE STUDY CA -->
+            <div class="slide-card" data-id="4">
+                <div class="slide-decor">04 // CASE</div>
+                <div class="slide-header"><div class="sys-text" style="margin-left:20px; color:var(--nebula-p);">CASE: CYBER AGENT</div></div>
+                <div class="slide-body">
+                    <h2 class="layer-depth">Dev-Driven Innovation</h2>
+                    <h1 class="scramble layer-depth-2">ENGINEERING CONTROLS</h1>
+                    <p class="layer-depth">
+                        ルールで縛るのではなく、<span class="highlight">「システム」で支援・統制</span>する。<br>
+                        セキュリティ監視自体にAIを活用し、守りを攻めに転じる。
+                    </p>
+                    <div class="box-grid layer-depth-2">
+                        <div class="info-box">
+                            <div class="box-title">AI Ops</div>
+                            全社横断組織による<br>ベストプラクティスの横展開
+                        </div>
+                        <div class="info-box">
+                            <div class="box-title">Tech Guardrails</div>
+                            セキュリティ監視(RISKEN)<br>精度の天井見極め
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-sidebar">
+                    <div class="sys-text" style="color:white; margin-bottom:20px;">>> PHILOSOPHY</div>
+                    <div class="sys-text">DEVELOPER<br>FIRST</div>
+                </div>
+            </div>
+
+            <!-- SLIDE 5: OTHERS -->
+            <div class="slide-card" data-id="5">
+                <div class="slide-decor">05 // OTHERS</div>
+                <div class="slide-header"><div class="sys-text" style="margin-left:20px;">CASE: SB / RECRUIT / MERCARI</div></div>
+                <div class="slide-body">
+                    <h2 class="layer-depth">Key Takeaways</h2>
+                    <h1 class="scramble layer-depth-2">BEST PRACTICES</h1>
+                    <div class="layer-depth-2" style="display:grid; gap:15px; margin-top:20px;">
+                        <div class="info-box">
+                            <div class="box-title" style="color:var(--nebula-g);">SoftBank: Concrete Rules</div>
+                            情報の機密度に応じた「入力可否マトリクス」の運用。<br>
+                            <span class="highlight">具体性</span>が現場の迷いを消す。
+                        </div>
+                        <div class="info-box">
+                            <div class="box-title" style="color:var(--nebula-c);">Recruit: CoE Ecosystem</div>
+                            CoEを中心とした段階的な体制構築とコミュニティ形成。<br>
+                            業界ルールメイキングへの関与。
+                        </div>
+                        <div class="info-box">
+                            <div class="box-title" style="color:var(--nebula-p);">Mercari: ELSI</div>
+                            倫理・法・社会的課題(ELSI)視点での多角的検証。<br>
+                            C2Cにおける<span class="highlight">Trust</span>の担保。
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-sidebar">
+                    <div class="sys-text" style="color:white; margin-bottom:20px;">>> DIVERSITY</div>
+                    <div class="sys-text">ADAPTING TO<br>BUSINESS MODEL</div>
+                </div>
+            </div>
+
+            <!-- SLIDE 6: RECOMMENDATION -->
+            <div class="slide-card" data-id="6">
+                <div class="slide-decor">06 // PLAN</div>
+                <div class="slide-header"><div class="sys-text" style="margin-left:20px; color:var(--nebula-g);">PROPOSAL: DeNA MODEL</div></div>
+                <div class="slide-body">
+                    <h2 class="layer-depth">Ideal Organization</h2>
+                    <h1 class="scramble layer-depth-2">HYBRID FEDERATION</h1>
+                    <p class="layer-depth">
+                        中央集権(LINEヤフー)と自律分散(CA)の融合。<br>
+                        CoEが「ガードレール」と「共通基盤」を提供し、事業部は内側で自由に活動する。
+                    </p>
+                    <div class="box-grid layer-depth-2">
+                        <div class="info-box" style="border-color:var(--nebula-c);">
+                            <div class="box-title" style="color:var(--nebula-c);">CENTER (CoE)</div>
+                            <ul>
+                                <li>AIガバナンス室 (守り)</li>
+                                <li>AI推進ラボ (攻め)</li>
+                            </ul>
+                        </div>
+                        <div class="info-box" style="border-color:var(--nebula-p);">
+                            <div class="box-title" style="color:var(--nebula-p);">BUSINESS UNIT</div>
+                            <ul>
+                                <li>AIチャンピオン</li>
+                                <li>ユースケース発掘</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-sidebar">
+                    <div class="sys-text" style="color:white; margin-bottom:20px;">>> STRUCTURE</div>
+                    <div class="geo-circle" style="width:60px; height:60px; border-color:var(--nebula-g);"></div>
+                    <div class="sys-text" style="margin-top:10px; text-align:center;">FEDERAL<br>SYSTEM</div>
+                </div>
+            </div>
+
+            <!-- SLIDE 7: TECH GUARDRAILS -->
+            <div class="slide-card" data-id="7">
+                <div class="slide-decor">07 // TECH</div>
+                <div class="slide-header"><div class="sys-text" style="margin-left:20px; color:var(--nebula-c);">SYSTEM: GUARDRAILS</div></div>
+                <div class="slide-body">
+                    <h2 class="layer-depth">Technical Controls</h2>
+                    <h1 class="scramble layer-depth-2">AUTOMATED GOVERNANCE</h1>
+                    <p class="layer-depth">
+                        人のチェックだけでなく、システム的に「誤った使い方ができない」環境を構築する。
+                    </p>
+                    <div class="layer-depth-2" style="margin-top:20px;">
+                        <div class="info-box" style="margin-bottom:15px;">
+                            <span class="box-title">🛡️ Input/Output Filtering</span><br>
+                            PII(個人情報)マスク、機密情報検知、トピック制御。
+                        </div>
+                        <div class="info-box" style="margin-bottom:15px;">
+                            <span class="box-title">🔐 RAG Security</span><br>
+                            ドキュメントレベルの権限管理(ACL)で情報漏洩を防ぐ。
+                        </div>
+                        <div class="info-box">
+                            <span class="box-title">🤖 LLMOps Integration</span><br>
+                            CI/CDパイプラインへの自動テスト(回答品質・安全性)組み込み。
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-sidebar">
+                    <div class="sys-text" style="color:white; margin-bottom:20px;">>> LOGIC</div>
+                    <div class="sys-text">CODE IS<br>LAW</div>
+                </div>
+            </div>
+
+            <!-- SLIDE 8: ROADMAP -->
+            <div class="slide-card" data-id="8">
+                <div class="slide-decor">08 // MAP</div>
+                <div class="slide-header"><div class="sys-text" style="margin-left:20px; color:var(--nebula-g);">TIMELINE: EXECUTION</div></div>
+                <div class="slide-body">
+                    <h2 class="layer-depth">Strategic Roadmap</h2>
+                    <h1 class="scramble layer-depth-2">PHASED DEPLOYMENT</h1>
+                    <div class="layer-depth-2" style="display:flex; flex-direction:column; gap:15px; margin-top:20px;">
+                        <div class="info-box" style="display:flex; align-items:center; gap:20px;">
+                            <div style="font-size:2rem; color:var(--nebula-c);">01</div>
+                            <div>
+                                <div class="box-title">FOUNDATION (0-3 Months)</div>
+                                組織立ち上げ、暫定ガイドライン、共通AI環境の提供。
+                            </div>
+                        </div>
+                        <div class="info-box" style="display:flex; align-items:center; gap:20px;">
+                            <div style="font-size:2rem; color:var(--nebula-p);">02</div>
+                            <div>
+                                <div class="box-title">EXPANSION (3-6 Months)</div>
+                                事業部AIチャンピオン配置、リスクベース審査開始、RAG構築。
+                            </div>
+                        </div>
+                        <div class="info-box" style="display:flex; align-items:center; gap:20px;">
+                            <div style="font-size:2rem; color:var(--nebula-g);">03</div>
+                            <div>
+                                <div class="box-title">ADVANCEMENT (6-12 Months)</div>
+                                MLOps自動化、有識者会議、独自モデル検討、エコシステム貢献。
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-sidebar">
+                    <div class="sys-text" style="color:white; margin-bottom:20px;">>> NEXT STEP</div>
+                    <div class="sys-text">INITIATE<br>PHASE 1</div>
+                </div>
+            </div>
+
+            <!-- SLIDE 9: CONCLUSION -->
+            <div class="slide-card" data-id="9">
+                <div class="slide-decor">09 // END</div>
+                <div class="slide-header"><div class="sys-text" style="margin-left:20px; color:var(--nebula-g);">FINAL_VERDICT</div></div>
+                <div class="slide-body" style="display: flex; flex-direction: column; justify-content: center;">
+                    <h2 class="layer-depth">Conclusion</h2>
+                    <h1 class="scramble layer-depth-2">SAFE ACCELERATION</h1>
+                    <p class="layer-depth" style="font-size: 1.3rem;">
+                        DeNAにおけるAIガバナンスは、コンプライアンス活動ではない。<br>
+                        クリエイティビティを解放するための<br>
+                        <span class="highlight" style="text-shadow: 0 0 20px var(--nebula-c);">「安全装置付きの加速装置」</span>である。
+                    </p>
+                    <div class="layer-depth-2" style="margin-top: 40px; border: 1px solid var(--nebula-g); padding: 20px; display: inline-block;">
+                        <div class="sys-text" style="color: var(--nebula-g);">>> MISSION: EVOLVE TO AI-FIRST COMPANY</div>
+                    </div>
+                </div>
+                <div class="slide-sidebar">
+                    <div class="sys-text" style="color: white; margin-bottom: 20px;">>> STATUS</div>
+                    <div class="sys-text" style="color: var(--nebula-g);">
+                        REPORT END<br>
+                        ...<br>
+                        AWAITING ACTION
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- CORE LOGIC ---
+        const sys = { state: 'intro', currentSlide: 0, slides: document.querySelectorAll('.slide-card'), charge: 0, chargeSpeed: 2, stars: [], raf: null };
+
+        window.onload = () => {
+            setTimeout(() => {
+                document.getElementById('intro-layer').style.opacity = 0;
+                setTimeout(() => {
+                    document.getElementById('intro-layer').style.display = 'none';
+                    sys.state = 'idle';
+                    initScramble();
+                    sys.slides = document.querySelectorAll('.slide-card'); // Reload NodeList
+                }, 1000);
+            }, 2000);
+        };
+
+        /* --- CURSOR & PARALLAX --- */
+        const cursor = { x: 0, y: 0, dot: document.querySelector('.cursor-dot'), ring: document.querySelector('.cursor-ring'), lines: document.querySelector('.cursor-lines') };
+        document.addEventListener('mousemove', (e) => {
+            cursor.x = e.clientX; cursor.y = e.clientY;
+            cursor.dot.style.transform = `translate(${cursor.x}px, ${cursor.y}px) translate(-50%, -50%)`;
+            cursor.ring.style.transform = `translate(${cursor.x}px, ${cursor.y}px) translate(-50%, -50%)`;
+            cursor.lines.style.transform = `translate(${cursor.x}px, ${cursor.y}px) translate(-50%, -50%)`;
+            if(e.target.closest('.interactive, #warp-btn')) document.body.classList.add('hovering'); else document.body.classList.remove('hovering');
+            const cx = window.innerWidth / 2; const cy = window.innerHeight / 2;
+            const dx = (cx - cursor.x) / 50; const dy = (cy - cursor.y) / 50;
+            if(sys.state === 'idle') document.getElementById('monolith').style.transform = `rotateY(${dx}deg) rotateX(${-dy}deg)`;
+        });
+
+        /* --- STARFIELD --- */
+        const canvas = document.getElementById('star-canvas'); const ctx = canvas.getContext('2d');
+        let w, h; function resize() { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; }
+        window.addEventListener('resize', resize); resize();
+        class Star {
+            constructor() { this.x = (Math.random()-0.5)*w*2; this.y = (Math.random()-0.5)*h*2; this.z = Math.random()*2000; this.size = Math.random()*2; }
+            update(speed) { this.z -= speed; if(this.z <= 1) { this.z = 2000; this.x = (Math.random()-0.5)*w*2; this.y = (Math.random()-0.5)*h*2; } }
+            draw() {
+                const sx = (this.x/this.z)*500 + w/2; const sy = (this.y/this.z)*500 + h/2; const scale = (1-this.z/2000)*3;
+                if(sys.state === 'warping') {
+                    ctx.strokeStyle = `rgba(200, 240, 255, ${scale/3})`; ctx.lineWidth = scale; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo((this.x/(this.z+100))*500+w/2, (this.y/(this.z+100))*500+h/2); ctx.stroke();
+                } else { ctx.fillStyle = `rgba(255, 255, 255, ${scale/3})`; ctx.beginPath(); ctx.arc(sx, sy, scale, 0, Math.PI*2); ctx.fill(); }
+            }
+        }
+        for(let i=0; i<500; i++) sys.stars.push(new Star());
+        function loop() {
+            ctx.fillStyle = 'rgba(3, 0, 8, 0.3)'; ctx.fillRect(0, 0, w, h);
+            let speed = 2; if(sys.state === 'charging') speed = 10 + (sys.charge*0.5); if(sys.state === 'warping') speed = 200;
+            sys.stars.forEach(s => { s.update(speed); s.draw(); }); requestAnimationFrame(loop);
+        }
+        loop();
+
+        /* --- WARP CONTROL --- */
+        const warpBtn = document.getElementById('warp-btn'); const chargeBar = document.getElementById('charge-bar');
+        function startCharge() { if(sys.state !== 'idle') return; sys.state = 'charging'; document.body.classList.add('charging'); chargeAnim(); }
+        function stopCharge() { if(sys.state === 'warping') return; sys.state = 'idle'; sys.charge = 0; chargeBar.style.transform = `scaleX(0)`; document.body.classList.remove('charging'); }
+        function chargeAnim() {
+            if(sys.state !== 'charging') return;
+            sys.charge += sys.chargeSpeed; chargeBar.style.transform = `scaleX(${sys.charge/100})`;
+            document.getElementById('stage').style.transform = `translate(${(Math.random()-0.5)*5}px, ${(Math.random()-0.5)*5}px)`;
+            if(sys.charge >= 100) engageWarp(); else requestAnimationFrame(chargeAnim);
+        }
+        function engageWarp() {
+            if(sys.currentSlide >= sys.slides.length - 1) { stopCharge(); return; } // End of slides
+            sys.state = 'warping'; sys.charge = 0; chargeBar.style.transform = `scaleX(0)`; document.body.classList.remove('charging');
+            const current = sys.slides[sys.currentSlide];
+            current.classList.remove('active'); current.classList.add('warp-out');
+            setTimeout(() => {
+                current.classList.remove('warp-out');
+                sys.currentSlide++;
+                const next = sys.slides[sys.currentSlide];
+                next.classList.add('active'); next.classList.add('warp-in');
+                initScramble();
+                setTimeout(() => { next.classList.remove('warp-in'); sys.state = 'idle'; document.getElementById('stage').style.transform = 'translate(0,0)'; }, 1000);
+            }, 800);
+        }
+        warpBtn.addEventListener('mousedown', startCharge); window.addEventListener('mouseup', stopCharge);
+        window.addEventListener('keydown', (e) => { if(e.code === 'Space') startCharge(); }); window.addEventListener('keyup', (e) => { if(e.code === 'Space') stopCharge(); });
+
+        /* --- TEXT EFFECT --- */
+        const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        function initScramble() {
+            const activeSlide = sys.slides[sys.currentSlide];
+            const targets = activeSlide.querySelectorAll('.scramble');
+            targets.forEach(el => {
+                const original = el.innerText; let iter = 0;
+                const interval = setInterval(() => {
+                    el.innerText = original.split("").map((c, i) => { if(i < iter) return original[i]; return chars[Math.floor(Math.random() * chars.length)]; }).join("");
+                    if(iter >= original.length) clearInterval(interval); iter += 1/3;
+                }, 30);
+            });
+        }
+    </script>
+</body>
+</html>
